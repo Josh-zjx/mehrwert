@@ -120,6 +120,20 @@ describe('ItemMarketDisplay', () => {
 
     expect(html).toContain('西兰花'); // item name comes from the bundled list
     expect(html).toContain('1,500'); // velocity from the index, not from market data
+
+    // Card header shows the item icon and links the item name to Garland Tools
+    const icon = el.querySelector('.card-head img.icon');
+    expect(icon?.getAttribute('src')).toBe(
+      `https://universalis-ffxiv.github.io/universalis-assets/icon2x/${HOT_ID}.png`
+    );
+    expect(el.querySelector('.card-head .rank')).toBeNull();
+
+    const nameLink = el.querySelector('.card-head .name a');
+    expect(nameLink?.textContent).toBe('西兰花');
+    expect(nameLink?.getAttribute('href')).toBe(
+      `https://www.garlandtools.org/db/#item/${HOT_ID}`
+    );
+
     expect(el.textContent).toContain('120 gil'); // the unit is set in its own span
     // Expected profit: the item's largest quantity (50) at the cheapest listing (120)
     expect(el.textContent).toContain('Expected profit');
