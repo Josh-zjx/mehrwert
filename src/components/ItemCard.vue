@@ -4,7 +4,6 @@ import {
   formatDate,
   formatNumber,
   formatPrice,
-  formatRank,
   formatRelativeTime,
   formatVelocity,
 } from '../utils/format.js';
@@ -49,8 +48,23 @@ const facts = computed(() => [
 <template>
   <article class="card" :class="state">
     <header class="card-head">
-      <span class="rank">{{ formatRank(item.rank) }}</span>
-      <h3 class="name">{{ item.name }}</h3>
+      <img
+        :src="`https://universalis-ffxiv.github.io/universalis-assets/icon2x/${item.id}.png`"
+        alt=""
+        class="icon"
+        width="36"
+        height="36"
+        loading="lazy"
+        decoding="async"
+      />
+      <h3 class="name">
+        <a
+          :href="`https://www.garlandtools.org/db/#item/${item.id}`"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="name-link"
+        >{{ item.name }}</a>
+      </h3>
       <a
         :href="`https://universalis.app/market/${item.id}`"
         target="_blank"
@@ -167,14 +181,17 @@ const facts = computed(() => [
 
 .card-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
 }
 
-.rank {
-  font-family: var(--font-display);
-  font-size: 13px;
-  color: var(--faint);
+.icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--hairline-soft);
+  object-fit: contain;
 }
 
 .name {
@@ -187,13 +204,19 @@ const facts = computed(() => [
   overflow-wrap: anywhere;
 }
 
+.name-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .external {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 28px;
   height: 28px;
-  margin: -4px -6px 0 0;
+  margin-right: -6px;
   border-radius: 8px;
   color: var(--muted);
   transition: color 0.15s, background-color 0.15s;
