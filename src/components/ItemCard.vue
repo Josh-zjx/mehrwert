@@ -204,7 +204,8 @@ const facts = computed(() => [
   overflow-wrap: anywhere;
 }
 
-.name-link:hover {
+.name-link:hover,
+.name-link:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
