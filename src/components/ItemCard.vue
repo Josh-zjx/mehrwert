@@ -8,17 +8,20 @@ import {
   formatVelocity,
 } from '../utils/format.js';
 import { cheapestListing, expectedProfit as profitOf } from '../utils/profit.js';
+import { toHtmlLang } from '../services/itemMarketService.js';
 
 const LISTINGS_SHOWN = 5;
 
 const props = defineProps({
-  /** { id, name, rank, quantity, velocity, marketData } */
+  /** { id, name, nameLang, rank, quantity, velocity, marketData } */
   item: { type: Object, required: true },
   /** True while this item's category is still being fetched */
   loading: { type: Boolean, default: false },
 });
 
 const listingsOpen = ref(false);
+
+const nameLang = computed(() => toHtmlLang(props.item.nameLang));
 
 const market = computed(() => props.item.marketData);
 
@@ -60,6 +63,7 @@ const facts = computed(() => [
       <h3 class="name">
         <a
           :href="`https://www.garlandtools.org/db/#item/${item.id}`"
+          :lang="nameLang"
           target="_blank"
           rel="noopener noreferrer"
           class="name-link"

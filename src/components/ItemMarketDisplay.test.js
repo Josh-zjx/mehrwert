@@ -84,6 +84,7 @@ function setUrl(search) {
 
 beforeEach(() => {
   vi.resetModules();
+  localStorage.clear();
   fetchIndex.mockReset();
   fetchDataCenters.mockReset();
   fetchMarketDataForIds.mockReset();
@@ -216,6 +217,42 @@ describe('ItemMarketDisplay', () => {
     const { el, app } = await mount();
 
     expect(el.innerHTML).not.toContain('NA Cloud DC (Beta)');
+    app.unmount();
+  });
+
+  it('lets the user switch item names across all 5 languages', async () => {
+    const { nextTick } = await import('vue');
+    const { el, app } = await mount();
+
+    const langSelect = el.querySelector('select[aria-label="Language"]');
+    expect(langSelect).not.toBeNull();
+    expect([...langSelect.options].map(o => o.value)).toEqual(['cn', 'en', 'ja', 'de', 'fr']);
+    expect(langSelect.value).toBe('cn');
+    const initialLink = el.querySelector('.card-head .name a');
+    expect(initialLink?.textContent).toBe('西兰花');
+    expect(initialLink?.getAttribute('lang')).toBe('zh');
+
+    const expected = {
+      en: { name: 'Broccoli', htmlLang: 'en' },
+      ja: { name: 'ブロッコリー', htmlLang: 'ja' },
+      de: { name: 'Brokkoli', htmlLang: 'de' },
+      fr: { name: 'Brocoli', htmlLang: 'fr' },
+      cn: { name: '西兰花', htmlLang: 'zh' },
+    };
+
+    for (const [code, { name, htmlLang }] of Object.entries(expected)) {
+      langSelect.value = code;
+      langSelect.dispatchEvent(new Event('change'));
+      await nextTick();
+      const link = el.querySelector('.card-head .name a');
+      expect(link?.textContent).toBe(name);
+      expect(link?.getAttribute('lang')).toBe(htmlLang);
+      expect(localStorage.getItem('language')).toBe(code);
+    }
+
+    // Switching language should not re-fetch index or market data
+    expect(fetchIndex).toHaveBeenCalledTimes(1);
+    expect(fetchMarketDataForIds).toHaveBeenCalledTimes(1);
     app.unmount();
   });
 });

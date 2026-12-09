@@ -1,7 +1,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { fetchIndex, fetchDataCenters } from '../services/backendApi.js';
-import { fetchMarketDataForIds, getItemListMap } from '../services/itemMarketService.js';
+import {
+  DEFAULT_LANGUAGE,
+  LANGUAGES,
+  fetchMarketDataForIds,
+  getItemListMap,
+  resolveItemName,
+} from '../services/itemMarketService.js';
 import { formatDate, formatNumber, formatRelativeTime } from '../utils/format.js';
 import { byExpectedProfit } from '../utils/profit.js';
 import ClassificationSection from './ClassificationSection.vue';
@@ -10,6 +16,17 @@ import { useTheme } from '../composables/useTheme.js';
 
 const CLASSIFICATIONS = ['hot', 'mild', 'cold'];
 const LABELS = { hot: 'Hot', mild: 'Mild', cold: 'Cold' };
+const LANGUAGE_STORAGE_KEY = 'language';
+const VALID_LANGUAGES = new Set(LANGUAGES.map(l => l.code));
+
+const storedLanguage = () => {
+  try {
+    const value = localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return VALID_LANGUAGES.has(value) ? value : DEFAULT_LANGUAGE;
+  } catch {
+    return DEFAULT_LANGUAGE;
+  }
+};
 
 // Item names/metadata are bundled with the frontend - the backend only tells us
 // how active each item is, and the market data comes straight from Universalis.
@@ -20,6 +37,7 @@ const { isDark, toggleTheme } = useTheme();
 const catalog = ref(null);
 const region = ref(null);
 const dataCenter = ref(null);
+const language = ref(storedLanguage());
 const index = ref(null);
 const marketData = ref({});
 const loading = ref(true);
@@ -62,14 +80,18 @@ const organizedItems = computed(() => {
   const { velocities, hotLimit, mildThreshold } = index.value;
 
   const ranked = [...itemsById]
-    .map(([id, info]) => ({
-      id,
-      name: info.name,
-      // The largest of the item's listed quantities: how many one expects to sell
-      quantity: info.number?.at(-1) ?? null,
-      velocity: typeof velocities[id] === 'number' ? velocities[id] : null,
-      marketData: marketData.value[id] || null,
-    }))
+    .map(([id, info]) => {
+      const { name, lang: nameLang } = resolveItemName(info, language.value);
+      return {
+        id,
+        name,
+        nameLang,
+        // The largest of the item's listed quantities: how many one expects to sell
+        quantity: info.number?.at(-1) ?? null,
+        velocity: typeof velocities[id] === 'number' ? velocities[id] : null,
+        marketData: marketData.value[id] || null,
+      };
+    })
     .sort((a, b) => (b.velocity ?? -1) - (a.velocity ?? -1));
 
   ranked.forEach((item, position) => {
@@ -264,6 +286,16 @@ const selectDataCenter = async (name) => {
   await loadMarketData();
 };
 
+const selectLanguage = (code) => {
+  if (!VALID_LANGUAGES.has(code) || code === language.value) return;
+  language.value = code;
+  try {
+    localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
+  } catch {
+    // Private mode or blocked storage: the choice just does not survive a reload
+  }
+};
+
 /**
  * Apply whatever the URL says, used on first load and on browser back/forward.
  */
@@ -344,6 +376,14 @@ onUnmounted(() => {
           <select class="select" :value="dataCenter" @change="selectDataCenter($event.target.value)">
             <option v-for="dc in dataCentersInRegion" :key="dc.name" :value="dc.name">
               {{ dc.name }}<template v-if="dc.indexed === 0"> (not indexed yet)</template>
+            </option>
+          </select>
+        </label>
+        <label class="field field-lang">
+          <span class="field-label">Language</span>
+          <select class="select" aria-label="Language" :value="language" @change="selectLanguage($event.target.value)">
+            <option v-for="lang in LANGUAGES" :key="lang.code" :value="lang.code">
+              {{ lang.label }}
             </option>
           </select>
         </label>
@@ -605,6 +645,10 @@ onUnmounted(() => {
   .controls {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-lang {
+    grid-column: 1 / -1;
   }
 
   .refresh {
