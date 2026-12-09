@@ -20,6 +20,34 @@ const DEFAULT_ENTRIES_LIMIT = 0;
 // center - regions span too many worlds and time out.
 const DEFAULT_WORLD_NAME = '猫小胖';
 
+export const DEFAULT_LANGUAGE = 'cn';
+
+export const LANGUAGES = [
+  { code: 'cn', label: '中文' },
+  { code: 'en', label: 'English' },
+  { code: 'ja', label: '日本語' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'fr', label: 'Français' },
+];
+
+/**
+ * Resolves an item's display name for the requested language, falling back to
+ * the default language or any available entry.
+ * @param {Object|null|undefined} item - Item metadata from itemlist.json
+ * @param {string} [lang] - Language code (cn, en, ja, de, fr)
+ * @returns {string}
+ */
+export function getItemName(item, lang = DEFAULT_LANGUAGE) {
+  if (!item?.name) return item?.id !== undefined ? `Item ${item.id}` : '';
+  if (typeof item.name === 'string') return item.name;
+  return (
+    item.name[lang] ||
+    item.name[DEFAULT_LANGUAGE] ||
+    Object.values(item.name).find(Boolean) ||
+    (item.id !== undefined ? `Item ${item.id}` : '')
+  );
+}
+
 /**
  * Loads the item list from the JSON file
  * @returns {Array} Array of item objects with id, name, number, and req properties
@@ -104,7 +132,7 @@ export async function getItemsWithMarketData(itemIDs, options = {}) {
     const info = itemsById.get(id);
     return {
       id,
-      name: info?.name || `Item ${id}`,
+      name: info ? getItemName(info, options.lang) : `Item ${id}`,
       number: info?.number || [],
       req: info?.req || [],
       marketData: marketData[id] || marketData[String(id)] || null,
