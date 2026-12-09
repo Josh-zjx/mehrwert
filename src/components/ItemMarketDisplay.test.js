@@ -228,21 +228,25 @@ describe('ItemMarketDisplay', () => {
     expect(langSelect).not.toBeNull();
     expect([...langSelect.options].map(o => o.value)).toEqual(['cn', 'en', 'ja', 'de', 'fr']);
     expect(langSelect.value).toBe('cn');
-    expect(el.querySelector('.card-head .name a')?.textContent).toBe('西兰花');
+    const initialLink = el.querySelector('.card-head .name a');
+    expect(initialLink?.textContent).toBe('西兰花');
+    expect(initialLink?.getAttribute('lang')).toBe('zh');
 
     const expected = {
-      en: 'Broccoli',
-      ja: 'ブロッコリー',
-      de: 'Brokkoli',
-      fr: 'Brocoli',
-      cn: '西兰花',
+      en: { name: 'Broccoli', htmlLang: 'en' },
+      ja: { name: 'ブロッコリー', htmlLang: 'ja' },
+      de: { name: 'Brokkoli', htmlLang: 'de' },
+      fr: { name: 'Brocoli', htmlLang: 'fr' },
+      cn: { name: '西兰花', htmlLang: 'zh' },
     };
 
-    for (const [code, name] of Object.entries(expected)) {
+    for (const [code, { name, htmlLang }] of Object.entries(expected)) {
       langSelect.value = code;
       langSelect.dispatchEvent(new Event('change'));
       await nextTick();
-      expect(el.querySelector('.card-head .name a')?.textContent).toBe(name);
+      const link = el.querySelector('.card-head .name a');
+      expect(link?.textContent).toBe(name);
+      expect(link?.getAttribute('lang')).toBe(htmlLang);
       expect(localStorage.getItem('language')).toBe(code);
     }
 

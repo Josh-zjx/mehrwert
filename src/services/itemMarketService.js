@@ -31,6 +31,47 @@ export const LANGUAGES = [
 ];
 
 /**
+ * Maps an internal language code (e.g. 'cn') to a BCP 47 HTML lang tag.
+ * @param {string|null|undefined} lang - Internal language code
+ * @returns {string|undefined}
+ */
+export function toHtmlLang(lang) {
+  if (!lang) return undefined;
+  return lang === 'cn' ? 'zh' : lang;
+}
+
+/**
+ * Resolves an item's display name and the language code it came from, falling
+ * back to the default language or any available entry.
+ * @param {Object|null|undefined} item - Item metadata from itemlist.json
+ * @param {string} [lang] - Requested language code (cn, en, ja, de, fr)
+ * @returns {{ name: string, lang: string|undefined }}
+ */
+export function resolveItemName(item, lang = DEFAULT_LANGUAGE) {
+  if (!item?.name) {
+    return item?.id !== undefined
+      ? { name: `Item ${item.id}`, lang: 'en' }
+      : { name: '', lang: undefined };
+  }
+  if (typeof item.name === 'string') {
+    return { name: item.name, lang: undefined };
+  }
+  if (Object.hasOwn(item.name, lang) && item.name[lang]) {
+    return { name: item.name[lang], lang };
+  }
+  if (Object.hasOwn(item.name, DEFAULT_LANGUAGE) && item.name[DEFAULT_LANGUAGE]) {
+    return { name: item.name[DEFAULT_LANGUAGE], lang: DEFAULT_LANGUAGE };
+  }
+  const fallback = Object.entries(item.name).find(([, value]) => Boolean(value));
+  if (fallback) {
+    return { name: fallback[1], lang: fallback[0] };
+  }
+  return item.id !== undefined
+    ? { name: `Item ${item.id}`, lang: 'en' }
+    : { name: '', lang: undefined };
+}
+
+/**
  * Resolves an item's display name for the requested language, falling back to
  * the default language or any available entry.
  * @param {Object|null|undefined} item - Item metadata from itemlist.json
@@ -38,14 +79,7 @@ export const LANGUAGES = [
  * @returns {string}
  */
 export function getItemName(item, lang = DEFAULT_LANGUAGE) {
-  if (!item?.name) return item?.id !== undefined ? `Item ${item.id}` : '';
-  if (typeof item.name === 'string') return item.name;
-  return (
-    item.name[lang] ||
-    item.name[DEFAULT_LANGUAGE] ||
-    Object.values(item.name).find(Boolean) ||
-    (item.id !== undefined ? `Item ${item.id}` : '')
-  );
+  return resolveItemName(item, lang).name;
 }
 
 /**
@@ -119,10 +153,11 @@ export async function fetchMarketDataForIds(itemIDs, options = {}) {
 
 /**
  * Fetches market data for the given item IDs and attaches it to their metadata
- * from the bundled item list.
+ * from the bundled item list, localizing each item's name for the requested language.
  * @param {number[]} itemIDs - Item IDs to fetch
- * @param {Object} [options] - Fetch options, see fetchMarketDataForIds
- * @returns {Promise<Array>} Array of items with a marketData property attached
+ * @param {Object} [options] - Fetch and localization options (also accepts all options from fetchMarketDataForIds)
+ * @param {string} [options.lang] - Language code for localized item names (cn, en, ja, de, fr; defaults to DEFAULT_LANGUAGE)
+ * @returns {Promise<Array>} Array of items with localized names and a marketData property attached
  */
 export async function getItemsWithMarketData(itemIDs, options = {}) {
   const marketData = await fetchMarketDataForIds(itemIDs, options);

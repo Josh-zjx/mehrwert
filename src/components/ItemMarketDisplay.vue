@@ -6,7 +6,7 @@ import {
   LANGUAGES,
   fetchMarketDataForIds,
   getItemListMap,
-  getItemName,
+  resolveItemName,
 } from '../services/itemMarketService.js';
 import { formatDate, formatNumber, formatRelativeTime } from '../utils/format.js';
 import { byExpectedProfit } from '../utils/profit.js';
@@ -80,14 +80,18 @@ const organizedItems = computed(() => {
   const { velocities, hotLimit, mildThreshold } = index.value;
 
   const ranked = [...itemsById]
-    .map(([id, info]) => ({
-      id,
-      name: getItemName(info, language.value),
-      // The largest of the item's listed quantities: how many one expects to sell
-      quantity: info.number?.at(-1) ?? null,
-      velocity: typeof velocities[id] === 'number' ? velocities[id] : null,
-      marketData: marketData.value[id] || null,
-    }))
+    .map(([id, info]) => {
+      const { name, lang: nameLang } = resolveItemName(info, language.value);
+      return {
+        id,
+        name,
+        nameLang,
+        // The largest of the item's listed quantities: how many one expects to sell
+        quantity: info.number?.at(-1) ?? null,
+        velocity: typeof velocities[id] === 'number' ? velocities[id] : null,
+        marketData: marketData.value[id] || null,
+      };
+    })
     .sort((a, b) => (b.velocity ?? -1) - (a.velocity ?? -1));
 
   ranked.forEach((item, position) => {
