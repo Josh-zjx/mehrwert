@@ -1,14 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue';
-import {
-  formatDate,
-  formatNumber,
-  formatPrice,
-  formatRelativeTime,
-  formatVelocity,
-} from '../utils/format.js';
 import { cheapestListing, expectedProfit as profitOf } from '../utils/profit.js';
 import { toHtmlLang } from '../services/itemMarketService.js';
+import { useI18n } from '../composables/useI18n.js';
 
 const LISTINGS_SHOWN = 5;
 
@@ -18,6 +12,15 @@ const props = defineProps({
   /** True while this item's category is still being fetched */
   loading: { type: Boolean, default: false },
 });
+
+const {
+  t,
+  formatDate,
+  formatNumber,
+  formatPrice,
+  formatRelativeTime,
+  formatVelocity,
+} = useI18n();
 
 const listingsOpen = ref(false);
 
@@ -41,10 +44,15 @@ const cheapest = computed(() => cheapestListing(market.value));
 const expectedProfit = computed(() => profitOf(props.item));
 
 const facts = computed(() => [
-  { label: 'Min', value: formatPrice(market.value?.prices.min), unit: 'gil' },
-  { label: 'Average', value: formatPrice(market.value?.prices.currentAverage), unit: 'gil' },
-  { label: 'Listings', value: formatNumber(market.value?.listingsCount) },
-  { label: 'For sale', value: formatNumber(market.value?.unitsForSale) },
+  { key: 'min', label: t('card.facts.min'), value: formatPrice(market.value?.prices.min), unit: t('card.gil') },
+  {
+    key: 'average',
+    label: t('card.facts.average'),
+    value: formatPrice(market.value?.prices.currentAverage),
+    unit: t('card.gil'),
+  },
+  { key: 'listings', label: t('card.facts.listings'), value: formatNumber(market.value?.listingsCount) },
+  { key: 'forSale', label: t('card.facts.forSale'), value: formatNumber(market.value?.unitsForSale) },
 ]);
 </script>
 
@@ -74,7 +82,7 @@ const facts = computed(() => [
         target="_blank"
         rel="noopener noreferrer"
         class="external"
-        :aria-label="`Open ${item.name} on Universalis`"
+        :aria-label="t('card.openOnUniversalis', { name: item.name })"
       >
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
@@ -86,27 +94,27 @@ const facts = computed(() => [
 
     <p class="velocity">
       <span class="velocity-value">{{ formatVelocity(item.velocity) }}</span>
-      <span class="velocity-unit">sold / day</span>
+      <span class="velocity-unit">{{ t('card.soldPerDay') }}</span>
     </p>
 
     <template v-if="state === 'ready'">
       <dl class="facts">
-        <div v-for="fact in facts" :key="fact.label" class="fact">
+        <div v-for="fact in facts" :key="fact.key" class="fact">
           <dt>{{ fact.label }}</dt>
           <dd>{{ fact.value }} <span v-if="fact.unit" class="unit">{{ fact.unit }}</span></dd>
         </div>
       </dl>
 
       <div class="profit" :class="{ none: expectedProfit === null }">
-        <span class="profit-label">Expected profit</span>
+        <span class="profit-label">{{ t('card.expectedProfit') }}</span>
         <span class="profit-value">
-          {{ formatPrice(expectedProfit) }} <span class="unit">gil</span>
+          {{ formatPrice(expectedProfit) }} <span class="unit">{{ t('card.gil') }}</span>
         </span>
         <span class="profit-note">
           <template v-if="expectedProfit !== null">
-            {{ formatNumber(item.quantity) }} × {{ formatPrice(cheapest) }} gil
+            {{ formatNumber(item.quantity) }} × {{ formatPrice(cheapest) }} {{ t('card.gil') }}
           </template>
-          <template v-else>no listing to price against</template>
+          <template v-else>{{ t('card.noListingToPriceAgainst') }}</template>
         </span>
       </div>
 
@@ -122,9 +130,9 @@ const facts = computed(() => [
             <svg class="chevron" :class="{ open: listingsOpen }" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6" />
             </svg>
-            Listings ({{ listings.length }})
+            {{ t('card.listingsToggle', { count: formatNumber(listings.length) }) }}
           </button>
-          <span v-else class="hint">No listings</span>
+          <span v-else class="hint">{{ t('card.noListings') }}</span>
           <time class="uploaded" :title="formatDate(market.lastUploadTime)">
             {{ formatRelativeTime(market.lastUploadTime) }}
           </time>
@@ -133,16 +141,16 @@ const facts = computed(() => [
         <table v-if="listingsOpen" class="listings">
           <thead>
             <tr>
-              <th scope="col">Unit</th>
-              <th scope="col" class="num">Qty</th>
-              <th scope="col" class="num">Total</th>
-              <th scope="col" class="num">World</th>
+              <th scope="col">{{ t('card.table.unit') }}</th>
+              <th scope="col" class="num">{{ t('card.table.qty') }}</th>
+              <th scope="col" class="num">{{ t('card.table.total') }}</th>
+              <th scope="col" class="num">{{ t('card.table.world') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="(listing, i) in listings" :key="listing.listingID || i">
               <td class="strong">{{ formatPrice(listing.pricePerUnit) }}</td>
-              <td class="num muted">×{{ listing.quantity }}</td>
+              <td class="num muted">×{{ formatNumber(listing.quantity) }}</td>
               <td class="num">{{ formatPrice(listing.total) }}</td>
               <td class="num muted">{{ listing.worldName }}</td>
             </tr>
@@ -151,13 +159,13 @@ const facts = computed(() => [
       </footer>
     </template>
 
-    <div v-else-if="state === 'loading'" class="skeleton" aria-busy="true" aria-label="Loading prices">
+    <div v-else-if="state === 'loading'" class="skeleton" aria-busy="true" :aria-label="t('card.loadingPrices')">
       <span v-for="n in 4" :key="n" class="skeleton-fact">
         <span class="bone label" /><span class="bone value" />
       </span>
     </div>
 
-    <p v-else class="empty-note">No listings on this data center. Universalis has nothing recorded for it.</p>
+    <p v-else class="empty-note">{{ t('card.emptyNote') }}</p>
   </article>
 </template>
 

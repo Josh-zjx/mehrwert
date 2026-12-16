@@ -23,8 +23,11 @@
   --danger: var(--hot);
   --danger-tint: var(--hot-tint);
 
-  --font-body:
+  --font-sc:
     Nunito, 'PingFang SC', 'Noto Sans CJK SC', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-ja:
+    Nunito, 'Hiragino Sans', 'Noto Sans CJK JP', 'Yu Gothic', 'Meiryo', system-ui, sans-serif;
+  --font-body: var(--font-sc);
   --font-display: var(--font-body);
 
   --shadow-card:
@@ -46,6 +49,18 @@
 
 html {
   color-scheme: light dark;
+}
+
+html:lang(ja) {
+  --font-body: var(--font-ja);
+}
+
+:not(html)[lang|='ja'] {
+  font-family: var(--font-ja);
+}
+
+:not(html)[lang|='zh'] {
+  font-family: var(--font-sc);
 }
 
 html[data-theme='light'] {

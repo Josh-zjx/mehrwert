@@ -1,5 +1,8 @@
 <script setup>
 import { useScrolledPast } from '../composables/useScrolledPast.js';
+import { useI18n } from '../composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   /** How far down the page must be scrolled before the button appears, in px */
@@ -21,7 +24,7 @@ const scrollToTop = () => {
       v-if="visible"
       type="button"
       class="back-to-top"
-      aria-label="Back to top"
+      :aria-label="t('backToTop.ariaLabel')"
       @click="scrollToTop"
     >
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

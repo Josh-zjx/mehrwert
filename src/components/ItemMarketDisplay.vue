@@ -2,42 +2,36 @@
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { fetchIndex, fetchDataCenters } from '../services/backendApi.js';
 import {
-  DEFAULT_LANGUAGE,
-  LANGUAGES,
   fetchMarketDataForIds,
   getItemListMap,
   resolveItemName,
 } from '../services/itemMarketService.js';
-import { formatDate, formatNumber, formatRelativeTime } from '../utils/format.js';
 import { byExpectedProfit } from '../utils/profit.js';
 import ClassificationSection from './ClassificationSection.vue';
 import FloatingHeader from './FloatingHeader.vue';
 import { useTheme } from '../composables/useTheme.js';
+import { useI18n } from '../composables/useI18n.js';
 
 const CLASSIFICATIONS = ['hot', 'mild', 'cold'];
-const LABELS = { hot: 'Hot', mild: 'Mild', cold: 'Cold' };
-const LANGUAGE_STORAGE_KEY = 'language';
-const VALID_LANGUAGES = new Set(LANGUAGES.map(l => l.code));
-
-const storedLanguage = () => {
-  try {
-    const value = localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return VALID_LANGUAGES.has(value) ? value : DEFAULT_LANGUAGE;
-  } catch {
-    return DEFAULT_LANGUAGE;
-  }
-};
 
 // Item names/metadata are bundled with the frontend - the backend only tells us
 // how active each item is, and the market data comes straight from Universalis.
 const itemsById = getItemListMap();
 
 const { isDark, toggleTheme } = useTheme();
+const {
+  language,
+  LANGUAGES,
+  setLanguage,
+  t,
+  formatDate,
+  formatNumber,
+  formatRelativeTime,
+} = useI18n();
 
 const catalog = ref(null);
 const region = ref(null);
 const dataCenter = ref(null);
-const language = ref(storedLanguage());
 const index = ref(null);
 const marketData = ref({});
 const loading = ref(true);
@@ -46,6 +40,15 @@ const expandedCards = ref({ hot: true, mild: false, cold: false });
 const loadedClassifications = ref(new Set());
 const loadingClassifications = ref({ hot: false, mild: false, cold: false });
 const progress = ref({ hot: 0, mild: 0, cold: 0 });
+
+const errorMessage = computed(() => {
+  if (!error.value) return null;
+  if (error.value.raw) return error.value.raw;
+  const params = error.value.classification
+    ? { classification: t(`classifications.${error.value.classification}`) }
+    : undefined;
+  return t(error.value.key, params);
+});
 
 // Regions in the order Universalis lists them, each with its data centers.
 // Data centers with no recorded sales at all (beta ones) are hidden - they would
@@ -119,9 +122,11 @@ const organizedItems = computed(() => {
 const subtitle = (classification) => {
   if (!index.value) return '';
   const { hotLimit, mildThreshold } = index.value;
-  if (classification === 'hot') return `Top ${hotLimit} by daily sales`;
-  if (classification === 'mild') return `≥ ${mildThreshold} sold/day`;
-  return `< ${mildThreshold} sold/day`;
+  if (classification === 'hot') return t('subtitle.hot', { limit: formatNumber(hotLimit) });
+  if (classification === 'mild') {
+    return t('subtitle.mild', { threshold: formatNumber(mildThreshold) });
+  }
+  return t('subtitle.cold', { threshold: formatNumber(mildThreshold) });
 };
 
 // The four summary tiles: the whole list, then one per class
@@ -129,14 +134,17 @@ const summary = computed(() => {
   if (!index.value) return [];
 
   const indexNote = index.value.sweeping
-    ? `sweeping ${formatNumber(index.value.indexed)} / ${formatNumber(index.value.total)}`
-    : `index updated ${formatRelativeTime(index.value.updatedAt)}`;
+    ? t('summary.sweeping', {
+        indexed: formatNumber(index.value.indexed),
+        total: formatNumber(index.value.total),
+      })
+    : t('summary.indexUpdated', { time: formatRelativeTime(index.value.updatedAt) });
 
   return [
-    { key: 'total', label: 'Tracked items', value: itemsById.size, note: indexNote },
+    { key: 'total', label: t('summary.trackedItems'), value: itemsById.size, note: indexNote },
     ...CLASSIFICATIONS.map(c => ({
       key: c,
-      label: LABELS[c],
+      label: t(`classifications.${c}`),
       value: organizedItems.value[c].length,
       note: subtitle(c),
     })),
@@ -227,7 +235,9 @@ const loadClassification = async (classification) => {
       loadedClassifications.value.add(classification);
     }
   } catch (err) {
-    error.value = err.message || `Failed to load ${classification} market data from Universalis`;
+    error.value = err.message
+      ? { raw: err.message }
+      : { key: 'errors.loadMarket', classification };
     console.error(`Error loading ${classification} market data:`, err);
   } finally {
     loadingClassifications.value[classification] = false;
@@ -256,7 +266,7 @@ const loadMarketData = async () => {
   try {
     index.value = await fetchIndex(dataCenter.value);
   } catch (err) {
-    error.value = err.message || 'Failed to load the item index from the backend';
+    error.value = err.message ? { raw: err.message } : { key: 'errors.loadIndex' };
     console.error('Error loading index:', err);
     loading.value = false;
     return;
@@ -286,16 +296,6 @@ const selectDataCenter = async (name) => {
   await loadMarketData();
 };
 
-const selectLanguage = (code) => {
-  if (!VALID_LANGUAGES.has(code) || code === language.value) return;
-  language.value = code;
-  try {
-    localStorage.setItem(LANGUAGE_STORAGE_KEY, code);
-  } catch {
-    // Private mode or blocked storage: the choice just does not survive a reload
-  }
-};
-
 /**
  * Apply whatever the URL says, used on first load and on browser back/forward.
  */
@@ -320,7 +320,7 @@ onMounted(async () => {
   try {
     catalog.value = await fetchDataCenters();
   } catch (err) {
-    error.value = err.message || 'Failed to load data centers from the backend';
+    error.value = err.message ? { raw: err.message } : { key: 'errors.loadDataCenters' };
     loading.value = false;
     return;
   }
@@ -341,10 +341,9 @@ onUnmounted(() => {
     <header class="page-head">
       <div class="title-block">
         <span class="eyebrow">Mehrwert</span>
-        <h1 class="title">Item Market</h1>
+        <h1 class="title">{{ t('header.title') }}</h1>
         <p class="lede">
-          Live prices from Universalis. Items ranked by daily sales on the selected data
-          center &mdash; players cannot trade across them.
+          {{ t('header.lede') }}
         </p>
       </div>
 
@@ -352,7 +351,7 @@ onUnmounted(() => {
         <button
           type="button"
           class="theme"
-          :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+          :aria-label="isDark ? t('controls.themeToLight') : t('controls.themeToDark')"
           :aria-pressed="isDark"
           @click="toggleTheme"
         >
@@ -366,39 +365,39 @@ onUnmounted(() => {
         </button>
         <template v-if="regions.length > 0">
         <label class="field">
-          <span class="field-label">Region</span>
+          <span class="field-label">{{ t('controls.region') }}</span>
           <select class="select" :value="region" @change="selectRegion($event.target.value)">
             <option v-for="r in regions" :key="r.name" :value="r.name">{{ r.name }}</option>
           </select>
         </label>
         <label class="field">
-          <span class="field-label">Data center</span>
+          <span class="field-label">{{ t('controls.dataCenter') }}</span>
           <select class="select" :value="dataCenter" @change="selectDataCenter($event.target.value)">
             <option v-for="dc in dataCentersInRegion" :key="dc.name" :value="dc.name">
-              {{ dc.name }}<template v-if="dc.indexed === 0"> (not indexed yet)</template>
+              {{ dc.name }}<template v-if="dc.indexed === 0"> {{ t('controls.notIndexedYet') }}</template>
             </option>
           </select>
         </label>
+        </template>
         <label class="field field-lang">
-          <span class="field-label">Language</span>
-          <select class="select" aria-label="Language" :value="language" @change="selectLanguage($event.target.value)">
+          <span class="field-label">{{ t('controls.language') }}</span>
+          <select class="select" :aria-label="t('controls.language')" :value="language" @change="setLanguage($event.target.value)">
             <option v-for="lang in LANGUAGES" :key="lang.code" :value="lang.code">
               {{ lang.label }}
             </option>
           </select>
         </label>
-        <button type="button" class="refresh" :disabled="loading" @click="loadMarketData">
+        <button v-if="regions.length > 0" type="button" class="refresh" :disabled="loading" @click="loadMarketData">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-2.6-6.4" />
             <polyline points="21 3 21 9 15 9" />
           </svg>
-          {{ loading ? 'Loading…' : 'Refresh' }}
+          {{ loading ? t('controls.loading') : t('controls.refresh') }}
         </button>
-        </template>
       </div>
     </header>
 
-    <section v-if="summary.length" class="summary" aria-label="Summary">
+    <section v-if="summary.length" class="summary" :aria-label="t('summary.ariaLabel')">
       <div v-for="tile in summary" :key="tile.key" class="tile" :class="tile.key">
         <span class="tile-label"><span class="dot" />{{ tile.label }}</span>
         <span class="tile-value">{{ formatNumber(tile.value) }}</span>
@@ -408,13 +407,12 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <p v-if="error" class="error" role="alert">Error: {{ error }}</p>
+    <p v-if="errorMessage" class="error" role="alert">{{ t('errors.prefix', { message: errorMessage }) }}</p>
 
-    <p v-if="loading" class="notice">Loading item index from backend…</p>
+    <p v-if="loading" class="notice">{{ t('notice.loadingIndex') }}</p>
 
     <p v-else-if="index && index.indexed === 0" class="notice">
-      {{ dataCenter }} has not been indexed yet. The server has been asked to sweep it
-      next &mdash; this takes about half a minute. Refresh shortly.
+      {{ t('notice.notIndexed', { dataCenter }) }}
     </p>
 
     <div v-else-if="index" class="sections">
@@ -422,10 +420,10 @@ onUnmounted(() => {
         v-for="c in CLASSIFICATIONS"
         :key="c"
         :classification="c"
-        :label="LABELS[c]"
+        :label="t(`classifications.${c}`)"
         :subtitle="subtitle(c)"
         :items="organizedItems[c]"
-        :note="c === 'hot' ? 'sorted by expected profit' : ''"
+        :note="c === 'hot' ? t('section.hotNote') : ''"
         :expanded="expandedCards[c]"
         :loading="loadingClassifications[c]"
         :progress="progress[c]"
@@ -538,6 +536,7 @@ onUnmounted(() => {
   padding: 0 18px;
   font-size: 14px;
   font-weight: 700;
+  white-space: nowrap;
   color: var(--ink-inverse);
   background: var(--ink);
   border: 0;
