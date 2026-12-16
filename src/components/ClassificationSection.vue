@@ -1,5 +1,8 @@
 <script setup>
 import ItemCard from './ItemCard.vue';
+import { useI18n } from '../composables/useI18n.js';
+
+const { t } = useI18n();
 
 const props = defineProps({
   /** 'hot' | 'mild' | 'cold' - also the color token name */
@@ -21,7 +24,7 @@ const panelId = `${props.classification}-items`;
 </script>
 
 <template>
-  <section class="section" :class="classification" :aria-label="`${label} items`">
+  <section class="section" :class="classification" :aria-label="t('section.ariaLabel', { label })">
     <button
       type="button"
       class="section-head"
@@ -31,10 +34,10 @@ const panelId = `${props.classification}-items`;
     >
       <span class="badge">{{ label }}</span>
       <span class="subtitle">{{ subtitle }}</span>
-      <span class="count">{{ items.length }} items<template v-if="note"> · {{ note }}</template></span>
+      <span class="count">{{ t('section.itemCount', { count: items.length }) }}<template v-if="note"> · {{ note }}</template></span>
       <span class="spacer" />
-      <span v-if="loading" class="status">Fetching prices from Universalis… {{ progress }}%</span>
-      <span v-else-if="!expanded" class="status faint">Loads when opened</span>
+      <span v-if="loading" class="status">{{ t('section.fetching', { progress }) }}</span>
+      <span v-else-if="!expanded" class="status faint">{{ t('section.loadsWhenOpened') }}</span>
       <svg class="chevron" :class="{ open: expanded }" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="9 18 15 12 9 6" />
       </svg>
@@ -44,7 +47,7 @@ const panelId = `${props.classification}-items`;
     </div>
 
     <div v-if="expanded" :id="panelId" class="panel">
-      <p v-if="items.length === 0" class="none">No {{ classification }} items on this data center.</p>
+      <p v-if="items.length === 0" class="none">{{ t(`section.empty.${classification}`) }}</p>
       <div v-else class="grid">
         <ItemCard v-for="item in items" :key="item.id" :item="item" :loading="loading" />
       </div>

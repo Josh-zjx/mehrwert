@@ -85,6 +85,8 @@ function setUrl(search) {
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
+  document.documentElement.lang = '';
+  document.title = '';
   fetchIndex.mockReset();
   fetchDataCenters.mockReset();
   fetchMarketDataForIds.mockReset();
@@ -101,12 +103,22 @@ beforeEach(() => {
 
 describe('ItemMarketDisplay', () => {
   it('surfaces a backend failure instead of rendering an empty page', async () => {
+    const { nextTick } = await import('vue');
     fetchDataCenters.mockRejectedValue(new Error('Backend API error: 500 Internal Server Error'));
 
     const { el, app } = await mount();
 
     expect(el.innerHTML).toContain('Backend API error: 500');
     expect(fetchMarketDataForIds).not.toHaveBeenCalled();
+
+    // Language picker stays available so users can still switch page UI language on backend failure
+    const langSelect = el.querySelector('.field-lang select');
+    expect(langSelect).not.toBeNull();
+    langSelect.value = 'en';
+    langSelect.dispatchEvent(new Event('change'));
+    await nextTick();
+    expect(el.querySelector('h1.title')?.textContent).toBe('Item Market');
+    expect(el.querySelector('.error')?.textContent).toContain('Error: Backend API error: 500');
     app.unmount();
   });
 
@@ -114,10 +126,14 @@ describe('ItemMarketDisplay', () => {
     const { el, app } = await mount();
     const html = el.innerHTML;
 
+    // Default language is cn, matching <html lang="zh">
+    expect(document.documentElement.lang).toBe('zh');
+    expect(document.title).toBe('Mehrwert · 物品市场');
+
     // Card labels are derived from the policy the backend sent
-    expect(html).toContain('Top 1 by daily sales');
-    expect(html).toContain('≥ 14 sold/day');
-    expect(html).toContain('&lt; 14 sold/day');
+    expect(html).toContain('日均销量前 1');
+    expect(html).toContain('≥ 14 件/天');
+    expect(html).toContain('&lt; 14 件/天');
 
     expect(html).toContain('西兰花'); // item name comes from the bundled list
     expect(html).toContain('1,500'); // velocity from the index, not from market data
@@ -135,13 +151,13 @@ describe('ItemMarketDisplay', () => {
       `https://www.garlandtools.org/db/#item/${HOT_ID}`
     );
 
-    expect(el.textContent).toContain('120 gil'); // the unit is set in its own span
+    expect(el.textContent).toContain('120 金币'); // the unit is set in its own span
     // Expected profit: the item's largest quantity (50) at the cheapest listing (120)
-    expect(el.textContent).toContain('Expected profit');
-    expect(el.textContent).toContain('6,000 gil');
+    expect(el.textContent).toContain('预期收益');
+    expect(el.textContent).toContain('6,000 金币');
 
     // Listings stay collapsed until the user opens them
-    expect(html).toContain('Listings (1)');
+    expect(html).toContain('在售列表（1）');
     expect(html).not.toContain('Gilgamesh');
 
     // Only the hot card was fetched; mild/cold stay collapsed and unfetched
@@ -165,7 +181,7 @@ describe('ItemMarketDisplay', () => {
 
     // 50 × 500 = 25,000 beats 50 × 120 = 6,000, so the slower item comes first
     expect(text.indexOf('香风月桂叶')).toBeLessThan(text.indexOf('西兰花'));
-    expect(text).toContain('25,000 gil');
+    expect(text).toContain('25,000 金币');
     expect(fetchMarketDataForIds).toHaveBeenCalledTimes(1);
     app.unmount();
   });
@@ -220,39 +236,105 @@ describe('ItemMarketDisplay', () => {
     app.unmount();
   });
 
-  it('lets the user switch item names across all 5 languages', async () => {
+  it('lets the user switch page UI, html lang, and item names across all 5 languages', async () => {
     const { nextTick } = await import('vue');
     const { el, app } = await mount();
 
-    const langSelect = el.querySelector('select[aria-label="Language"]');
+    const langSelect = el.querySelector('.field-lang select');
     expect(langSelect).not.toBeNull();
     expect([...langSelect.options].map(o => o.value)).toEqual(['cn', 'en', 'ja', 'de', 'fr']);
     expect(langSelect.value).toBe('cn');
+    expect(document.documentElement.lang).toBe('zh');
     const initialLink = el.querySelector('.card-head .name a');
     expect(initialLink?.textContent).toBe('西兰花');
     expect(initialLink?.getAttribute('lang')).toBe('zh');
 
     const expected = {
-      en: { name: 'Broccoli', htmlLang: 'en' },
-      ja: { name: 'ブロッコリー', htmlLang: 'ja' },
-      de: { name: 'Brokkoli', htmlLang: 'de' },
-      fr: { name: 'Brocoli', htmlLang: 'fr' },
-      cn: { name: '西兰花', htmlLang: 'zh' },
+      en: {
+        name: 'Broccoli',
+        htmlLang: 'en',
+        title: 'Item Market',
+        docTitle: 'Mehrwert · Item Market',
+        langLabel: 'Language',
+        subtitle: 'Top 1 by daily sales',
+        profit: 'Expected profit',
+        gil: '6,000 gil',
+      },
+      ja: {
+        name: 'ブロッコリー',
+        htmlLang: 'ja',
+        title: 'アイテムマーケット',
+        docTitle: 'Mehrwert · アイテムマーケット',
+        langLabel: '言語',
+        subtitle: '日次販売数 上位 1 件',
+        profit: '予想収益',
+        gil: '6,000 ギル',
+      },
+      de: {
+        name: 'Brokkoli',
+        htmlLang: 'de',
+        title: 'Gegenstandsmarkt',
+        docTitle: 'Mehrwert · Gegenstandsmarkt',
+        langLabel: 'Sprache',
+        subtitle: 'Top 1 nach Tagesverkäufen',
+        profit: 'Erwarteter Gewinn',
+        gil: '6.000 Gil',
+      },
+      fr: {
+        name: 'Brocoli',
+        htmlLang: 'fr',
+        title: 'Marché des objets',
+        docTitle: 'Mehrwert · Marché des objets',
+        langLabel: 'Langue',
+        subtitle: 'Top 1 des ventes par jour',
+        profit: 'Bénéfice estimé',
+        gil: 'gils',
+      },
+      cn: {
+        name: '西兰花',
+        htmlLang: 'zh',
+        title: '物品市场',
+        docTitle: 'Mehrwert · 物品市场',
+        langLabel: '语言',
+        subtitle: '日均销量前 1',
+        profit: '预期收益',
+        gil: '6,000 金币',
+      },
     };
 
-    for (const [code, { name, htmlLang }] of Object.entries(expected)) {
+    for (const [code, spec] of Object.entries(expected)) {
       langSelect.value = code;
       langSelect.dispatchEvent(new Event('change'));
       await nextTick();
       const link = el.querySelector('.card-head .name a');
-      expect(link?.textContent).toBe(name);
-      expect(link?.getAttribute('lang')).toBe(htmlLang);
+      expect(link?.textContent).toBe(spec.name);
+      expect(link?.getAttribute('lang')).toBe(spec.htmlLang);
+      expect(document.documentElement.lang).toBe(spec.htmlLang);
+      expect(document.title).toBe(spec.docTitle);
+      expect(el.querySelector('h1.title')?.textContent).toBe(spec.title);
+      expect(langSelect.getAttribute('aria-label')).toBe(spec.langLabel);
+      expect(el.textContent).toContain(spec.subtitle);
+      expect(el.textContent).toContain(spec.profit);
+      expect(el.textContent).toContain(spec.gil);
       expect(localStorage.getItem('language')).toBe(code);
     }
 
     // Switching language should not re-fetch index or market data
     expect(fetchIndex).toHaveBeenCalledTimes(1);
     expect(fetchMarketDataForIds).toHaveBeenCalledTimes(1);
+    app.unmount();
+  });
+
+  it('renders consistently with a preset <html lang> when no language is stored', async () => {
+    document.documentElement.lang = 'en';
+
+    const { el, app } = await mount();
+
+    expect(document.documentElement.lang).toBe('en');
+    expect(el.querySelector('h1.title')?.textContent).toBe('Item Market');
+    expect(el.querySelector('.card-head .name a')?.textContent).toBe('Broccoli');
+    expect(el.textContent).toContain('Expected profit');
+    expect(el.textContent).toContain('Listings (1)');
     app.unmount();
   });
 });

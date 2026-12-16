@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   DEFAULT_LANGUAGE,
+  fromHtmlLang,
   getItemName,
   resolveItemName,
   toHtmlLang,
@@ -22,6 +23,30 @@ describe('toHtmlLang', () => {
     expect(toHtmlLang(undefined)).toBeUndefined();
     expect(toHtmlLang(null)).toBeUndefined();
     expect(toHtmlLang('')).toBeUndefined();
+  });
+});
+
+describe('fromHtmlLang', () => {
+  it('maps BCP 47 zh tags back to internal cn code', () => {
+    expect(fromHtmlLang('zh')).toBe('cn');
+    expect(fromHtmlLang('zh-CN')).toBe('cn');
+    expect(fromHtmlLang('ZH-Hans')).toBe('cn');
+    expect(fromHtmlLang('cn')).toBe('cn');
+  });
+
+  it('maps supported BCP 47 language tags with or without region subtags', () => {
+    expect(fromHtmlLang('en')).toBe('en');
+    expect(fromHtmlLang('en-US')).toBe('en');
+    expect(fromHtmlLang('ja-JP')).toBe('ja');
+    expect(fromHtmlLang('de_DE')).toBe('de');
+    expect(fromHtmlLang('fr-CA')).toBe('fr');
+  });
+
+  it('returns undefined for unsupported or missing tags', () => {
+    expect(fromHtmlLang('es')).toBeUndefined();
+    expect(fromHtmlLang('')).toBeUndefined();
+    expect(fromHtmlLang(null)).toBeUndefined();
+    expect(fromHtmlLang(undefined)).toBeUndefined();
   });
 });
 

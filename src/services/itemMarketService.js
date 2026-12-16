@@ -30,6 +30,8 @@ export const LANGUAGES = [
   { code: 'fr', label: 'Français' },
 ];
 
+const VALID_LANGUAGES = new Set(LANGUAGES.map(l => l.code));
+
 /**
  * Maps an internal language code (e.g. 'cn') to a BCP 47 HTML lang tag.
  * @param {string|null|undefined} lang - Internal language code
@@ -38,6 +40,19 @@ export const LANGUAGES = [
 export function toHtmlLang(lang) {
   if (!lang) return undefined;
   return lang === 'cn' ? 'zh' : lang;
+}
+
+/**
+ * Maps a BCP 47 HTML lang tag (e.g. 'zh', 'zh-CN', 'en-US') to an internal
+ * language code, or undefined when the tag is missing or unsupported.
+ * @param {string|null|undefined} htmlLang - BCP 47 language tag
+ * @returns {string|undefined}
+ */
+export function fromHtmlLang(htmlLang) {
+  if (!htmlLang || typeof htmlLang !== 'string') return undefined;
+  const primary = htmlLang.trim().toLowerCase().split(/[-_]/)[0];
+  if (primary === 'zh') return 'cn';
+  return VALID_LANGUAGES.has(primary) ? primary : undefined;
 }
 
 /**
