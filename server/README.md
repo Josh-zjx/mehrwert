@@ -60,7 +60,7 @@ than a full rotation. Unknown data centers return 404.
 
 ```json
 {
-  "dataCenter": "猫小胖",
+  "dataCenter": "陆行鸟",
   "updatedAt": 1789602672039,
   "sweeping": false,
   "sweepStartedAt": null,
@@ -99,8 +99,8 @@ ID, 100 per request against `/api/v2/aggregated/{dc}/{ids}`, rate limited by
 while a sweep is still running. Sweeps never overlap.
 
 Per data center that is **9 requests and about 25-70 seconds** (measured mean ~45s;
-Universalis' latency varies a lot). Across all 18 data centers a full rotation is
-~160 requests and roughly **13 minutes**, after which the server idles for
+Universalis' latency varies a lot). Across all 14 data centers a full rotation is
+~126 requests and roughly **10 minutes**, after which the server idles for
 `SWEEP_INTERVAL_MS`.
 
 Order is oldest-data-first, so a newly added data center is picked up promptly. A
@@ -132,17 +132,16 @@ scales with the number of worlds in scope. Measured with the same 5 items:
 | Scope | Worlds | Result |
 |---|---|---|
 | `红玉海` (world) | 1 | 200 in 2.0s |
-| `猫小胖` (DC) | 8 | 200 in 6.5s |
+| `陆行鸟` (merged China DC) | 28 | 200 in ~2.7s (`/aggregated`) |
 | `Aether` (DC) | 8 | 200 in 8.5s |
-| `中国` / `China` (region) | 36 | **504** |
 | `North-America` (region) | 32 | **504** |
 
 **Everything here is scoped to a data center, never a region.** Two reasons:
 
 1. Players cannot trade across data centers, so a region-wide price is not
-   actionable.
-2. Region queries fail anyway. `China` is a region alias spanning 4 data centers and
-   36 worlds; `North-America` spans 32. Both 504 every time.
+   actionable (the China region is now a single merged data center, `陆行鸟`,
+   covering all 28 China worlds).
+2. Multi-DC region queries fail anyway (`North-America` spans 32 worlds and 504s).
 
 The data center list is read from Universalis' own `/data-centers` endpoint at
 startup, so the game's topology is never hardcoded. A bundled snapshot is used only
@@ -169,9 +168,10 @@ next sweep.
 | `DATA_DIR` | `./data` | Where `index.json` is written |
 | `DIST_DIR` | `../dist` (repo root) | Built frontend to serve; API-only if absent |
 
-All 18 data centers are swept regardless of this setting; it only decides where a
-client with no bookmark lands. The China data centers are 陆行鸟, 莫古力, 猫小胖 and
-豆豆柴.
+All 14 data centers are swept regardless of this setting; it only decides where a
+client with no bookmark lands. Following the China DC merge, all China worlds live
+in the single `陆行鸟` data center (legacy names `莫古力`, `猫小胖`, and `豆豆柴`
+are aliased to `陆行鸟` without triggering separate sweeps).
 
 ## Architecture
 

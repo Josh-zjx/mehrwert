@@ -16,7 +16,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { fetchAggregated, MAX_ITEMS_PER_CALL } from './universalisClient.js';
-import { getDataCenterNames, isKnownDataCenter } from './dataCenters.js';
+import {
+  getDataCenterNames,
+  isKnownDataCenter,
+  resolveDataCenter,
+  LEGACY_DATA_CENTER_ALIASES,
+} from './dataCenters.js';
 import { delay } from '../utils/common.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -137,6 +142,22 @@ function loadIndex() {
     const saved = JSON.parse(readFileSync(INDEX_PATH, 'utf-8'));
     byDataCenter = saved.byDataCenter || {};
     updatedAt = saved.updatedAt || {};
+
+    // Collapse entries left over from legacy merged China data centers into their
+    // canonical DC so stale redundant keys are not kept around.
+    for (const [legacy, canonical] of Object.entries(LEGACY_DATA_CENTER_ALIASES)) {
+      if (byDataCenter[legacy]) {
+        const legacyTime = updatedAt[legacy] || 0;
+        const canonicalTime = updatedAt[canonical] || 0;
+        if (!byDataCenter[canonical] || legacyTime > canonicalTime) {
+          byDataCenter[canonical] = byDataCenter[legacy];
+          if (legacyTime) updatedAt[canonical] = legacyTime;
+        }
+        delete byDataCenter[legacy];
+      }
+      delete updatedAt[legacy];
+    }
+
     const dcs = Object.keys(byDataCenter).length;
     console.log(`[Index] Loaded ${dcs} data centers from ${INDEX_PATH}`);
   } catch (error) {
@@ -264,8 +285,9 @@ function startSweeping(intervalMs) {
  * @returns {void}
  */
 function requestDataCenter(dataCenter) {
-  if (!byDataCenter[dataCenter] && isKnownDataCenter(dataCenter)) {
-    priority.add(dataCenter);
+  const canonical = resolveDataCenter(dataCenter);
+  if (canonical && !byDataCenter[canonical]) {
+    priority.add(canonical);
   }
 }
 

@@ -12,6 +12,15 @@
 
 import { fetchDataCenters } from './universalisClient.js';
 
+// Legacy China data centers merged into 陆行鸟. Universalis still aliases these
+// names to 陆行鸟, so we map them to the single canonical DC to avoid sweeping
+// identical data redundantly while keeping old bookmarks and env configs working.
+const LEGACY_DATA_CENTER_ALIASES = {
+  莫古力: '陆行鸟',
+  猫小胖: '陆行鸟',
+  豆豆柴: '陆行鸟',
+};
+
 // Used only if Universalis is unreachable at startup, so the server still boots and
 // serves a previously persisted index. Refreshed from the API whenever it responds.
 const FALLBACK = [
@@ -27,9 +36,6 @@ const FALLBACK = [
   { name: 'Light', region: 'Europe' },
   { name: 'Materia', region: 'Oceania' },
   { name: '陆行鸟', region: '中国' },
-  { name: '莫古力', region: '中国' },
-  { name: '猫小胖', region: '中国' },
-  { name: '豆豆柴', region: '中国' },
   { name: '한국', region: '한국' },
   { name: '陸行鳥', region: '繁中服' },
 ];
@@ -44,14 +50,26 @@ let dataCenters = FALLBACK.map(dc => ({ ...dc, worldCount: 0 }));
 async function loadDataCenters() {
   try {
     const raw = await fetchDataCenters();
+    const seenWorldSets = new Set();
+    const parsed = [];
 
-    const parsed = raw
-      .filter(dc => dc?.name && dc?.region)
-      .map(dc => ({
+    for (const dc of raw) {
+      if (!dc?.name || !dc?.region) continue;
+      if (Object.hasOwn(LEGACY_DATA_CENTER_ALIASES, dc.name)) continue;
+
+      const worlds = Array.isArray(dc.worlds) ? dc.worlds : [];
+      if (worlds.length > 0) {
+        const key = `${dc.region}:${[...worlds].sort((a, b) => a - b).join(',')}`;
+        if (seenWorldSets.has(key)) continue;
+        seenWorldSets.add(key);
+      }
+
+      parsed.push({
         name: dc.name,
         region: dc.region,
-        worldCount: (dc.worlds || []).length,
-      }));
+        worldCount: worlds.length,
+      });
+    }
 
     if (parsed.length === 0) {
       throw new Error('Universalis returned no data centers');
@@ -80,10 +98,32 @@ function getDataCenterNames() {
 
 /**
  * @param {string} name - Data center name
- * @returns {boolean} True if Universalis knows this data center
+ * @returns {boolean} True if Universalis knows this canonical data center
  */
 function isKnownDataCenter(name) {
   return dataCenters.some(dc => dc.name === name);
 }
 
-export { loadDataCenters, getDataCenters, getDataCenterNames, isKnownDataCenter };
+/**
+ * Resolve a requested data center name (including merged legacy aliases) to its
+ * canonical known data center name, or null if unknown.
+ * @param {string} name - Requested data center name
+ * @returns {string|null} Canonical data center name, or null
+ */
+function resolveDataCenter(name) {
+  if (!name) return null;
+  if (isKnownDataCenter(name)) return name;
+  const canonical = Object.hasOwn(LEGACY_DATA_CENTER_ALIASES, name)
+    ? LEGACY_DATA_CENTER_ALIASES[name]
+    : null;
+  return canonical && isKnownDataCenter(canonical) ? canonical : null;
+}
+
+export {
+  loadDataCenters,
+  getDataCenters,
+  getDataCenterNames,
+  isKnownDataCenter,
+  resolveDataCenter,
+  LEGACY_DATA_CENTER_ALIASES,
+};

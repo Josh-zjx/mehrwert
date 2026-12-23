@@ -92,7 +92,8 @@ const requestQueue = new UniversalisRequestQueue();
  * Fetch aggregated market data for items from Universalis.
  * @param {number[]} itemIDs - Array of item IDs (max 100)
  * @param {string} worldName - World or data center name. Use a data center: a
- *   region (China, North-America, ...) spans too many worlds and times out.
+ *   region (North-America, Japan, ...) spans too many worlds and times out, and
+ *   omits per-DC velocity fields.
  * @returns {Promise<Object>} Aggregated response with a `results` array
  */
 async function fetchAggregated(itemIDs, worldName) {
