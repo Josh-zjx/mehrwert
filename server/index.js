@@ -11,14 +11,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApiError } from './utils/common.js';
 import { loadIndex, startSweeping, getIndex, getCoverage, requestDataCenter } from './services/itemIndex.js';
-import { loadDataCenters, getDataCenters, isKnownDataCenter } from './services/dataCenters.js';
+import { loadDataCenters, getDataCenters, resolveDataCenter } from './services/dataCenters.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 // Offered to clients that arrive without a data center in the URL. Must be a data
 // center, never a region: players cannot trade across data centers, and region
 // queries span 30+ worlds and exceed Universalis' ~11s gateway timeout.
-const DEFAULT_DATA_CENTER = process.env.DEFAULT_DATA_CENTER || 'Aether';
+const RAW_DEFAULT_DATA_CENTER = process.env.DEFAULT_DATA_CENTER || 'Aether';
+const getDefaultDataCenter = () =>
+  resolveDataCenter(RAW_DEFAULT_DATA_CENTER) || RAW_DEFAULT_DATA_CENTER;
 // Idle time after a full rotation over every data center. Sale velocity is a
 // trailing multi-day figure, so there is nothing to gain from sweeping faster.
 const SWEEP_INTERVAL_MS = Number(process.env.SWEEP_INTERVAL_MS) || 15 * 60 * 1000;
@@ -52,7 +54,7 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    defaultDataCenter: DEFAULT_DATA_CENTER,
+    defaultDataCenter: getDefaultDataCenter(),
   });
 });
 
@@ -66,7 +68,7 @@ app.get('/api/data-centers', (req, res) => {
     const coverage = getCoverage();
 
     res.json({
-      defaultDataCenter: DEFAULT_DATA_CENTER,
+      defaultDataCenter: getDefaultDataCenter(),
       dataCenters: getDataCenters().map(dc => ({
         ...dc,
         ...coverage[dc.name],
@@ -84,12 +86,13 @@ app.get('/api/data-centers', (req, res) => {
  */
 app.get('/api/index', (req, res) => {
   try {
-    const dataCenter = req.query.dc || DEFAULT_DATA_CENTER;
+    const requested = req.query.dc || getDefaultDataCenter();
+    const dataCenter = resolveDataCenter(requested);
 
-    if (!isKnownDataCenter(dataCenter)) {
+    if (!dataCenter) {
       return res.status(404).json({
         success: false,
-        error: `Unknown data center: ${dataCenter}`,
+        error: `Unknown data center: ${requested}`,
       });
     }
 
@@ -128,7 +131,7 @@ async function startServer() {
 
   app.listen(PORT, () => {
     console.log(`[Server] Running on http://localhost:${PORT}`);
-    console.log(`[Server] Default data center: ${DEFAULT_DATA_CENTER}`);
+    console.log(`[Server] Default data center: ${getDefaultDataCenter()}`);
     console.log(`[Server] Sweep interval: ${SWEEP_INTERVAL_MS / 1000}s`);
     console.log(`[Server]   GET /api/data-centers - Regions and data centers`);
     console.log(`[Server]   GET /api/index?dc=... - Classification index`);

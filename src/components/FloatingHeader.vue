@@ -15,14 +15,14 @@ const visible = useScrolledPast(240);
     <div v-if="visible" class="floating-header" role="banner">
       <div class="inner">
         <span class="brand">Mehrwert</span>
-        <span v-if="dataCenter" class="place">
+        <span v-if="region || dataCenter" class="place">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
             <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
           </svg>
-          <span>{{ region }}</span>
-          <span class="sep" aria-hidden="true">·</span>
-          <span class="dc">{{ dataCenter }}</span>
+          <span v-if="region" :class="{ dc: !dataCenter }">{{ region }}</span>
+          <span v-if="region && dataCenter" class="sep" aria-hidden="true">·</span>
+          <span v-if="dataCenter" class="dc">{{ dataCenter }}</span>
         </span>
       </div>
     </div>

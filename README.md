@@ -173,7 +173,7 @@ longest.
 | `DIST_DIR` | `./dist` | Built frontend to serve; API-only if absent |
 
 ```bash
-PORT=3000 DEFAULT_DATA_CENTER=猫小胖 npm run server
+PORT=3000 DEFAULT_DATA_CENTER=陆行鸟 npm run server
 ```
 
 All data centers Universalis supports are swept regardless of this setting - it only
@@ -202,7 +202,7 @@ stored in the URL:
 
 ```
 http://localhost:3000/?region=North-America&dc=Aether
-http://localhost:3000/?region=%E4%B8%AD%E5%9B%BD&dc=%E7%8C%AB%E5%B0%8F%E8%83%96
+http://localhost:3000/?region=%E4%B8%AD%E5%9B%BD
 ```
 
 Bookmark that link and you land on your own data center. `?dc=` alone is enough -
@@ -275,7 +275,7 @@ For details, see [server/README.md](./server/README.md).
    one data center at a time, walks them 100 at a time against Universalis' cached
    `/aggregated` endpoint, recording each item's daily sale velocity. The index is
    written to `data/index.json` and reloaded on restart. Each data center is 9
-   requests and ~25-70s; a full rotation over all 18 takes about 13 minutes, after
+   requests and ~25-70s; a full rotation over all 14 takes about 10 minutes, after
    which the server idles for `SWEEP_INTERVAL_MS`. A data center a client actually
    asked for jumps the queue.
 
@@ -312,7 +312,7 @@ watch progress.
 ### A data center says "not been indexed yet"
 
 Requesting it moves it to the front of the sweep queue; give it up to a minute and
-refresh. Until the first full rotation completes (~13 minutes from a cold start),
+refresh. Until the first full rotation completes (~10 minutes from a cold start),
 data centers later in the rotation will be empty.
 
 ### Backend logs "batch failed ... 504 Gateway Timeout"
@@ -321,9 +321,9 @@ Occasional failures are normal; those batches keep their previous values and are
 retried on the next sweep. Sustained failures for every data center usually mean
 Universalis itself is degraded.
 
-Note that region-scoped queries (`China`, `North-America`, ...) always fail - they
-span 30+ worlds and exceed Universalis' ~11 s gateway timeout. This app never issues
-them, but it is the first thing to check if you add a query of your own.
+Note that multi-DC region-scoped queries (`North-America`, `Japan`, ...) fail - they
+span 30+ worlds and exceed Universalis' ~11 s gateway timeout (and region queries do
+not return DC-level velocity). This app always queries by data center.
 
 ## Testing
 

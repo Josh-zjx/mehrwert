@@ -16,7 +16,12 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { fetchAggregated, MAX_ITEMS_PER_CALL } from './universalisClient.js';
-import { getDataCenterNames, isKnownDataCenter } from './dataCenters.js';
+import {
+  getDataCenterNames,
+  isKnownDataCenter,
+  resolveDataCenter,
+  LEGACY_DATA_CENTER_ALIASES,
+} from './dataCenters.js';
 import { delay } from '../utils/common.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -24,6 +29,10 @@ const __dirname = dirname(__filename);
 
 const DATA_DIR = process.env.DATA_DIR || join(__dirname, '../../data');
 const INDEX_PATH = join(DATA_DIR, 'index.json');
+
+// Version only the mainland scope. Older files may contain a smaller DC
+// under the very same name, even when no legacy keys remain.
+const MAINLAND_INDEX_VERSION = 1;
 
 // Classification policy. The client receives these in the index payload and
 // derives both the grouping and the card labels from them, so this is the single
@@ -137,6 +146,18 @@ function loadIndex() {
     const saved = JSON.parse(readFileSync(INDEX_PATH, 'utf-8'));
     byDataCenter = saved.byDataCenter || {};
     updatedAt = saved.updatedAt || {};
+
+    // A pre-merge DC's velocity cannot stand in for the merged market.
+    // Start empty so failed batches cannot carry over old rankings.
+    for (const legacy of Object.keys(LEGACY_DATA_CENTER_ALIASES)) {
+      delete byDataCenter[legacy];
+      delete updatedAt[legacy];
+    }
+    if (saved.mainlandIndexVersion !== MAINLAND_INDEX_VERSION) {
+      delete byDataCenter['陆行鸟'];
+      delete updatedAt['陆行鸟'];
+    }
+
     const dcs = Object.keys(byDataCenter).length;
     console.log(`[Index] Loaded ${dcs} data centers from ${INDEX_PATH}`);
   } catch (error) {
@@ -155,7 +176,8 @@ function saveIndex() {
     if (!existsSync(DATA_DIR)) {
       mkdirSync(DATA_DIR, { recursive: true });
     }
-    writeFileSync(INDEX_PATH, JSON.stringify({ updatedAt, byDataCenter }));
+    const snapshot = { mainlandIndexVersion: MAINLAND_INDEX_VERSION, updatedAt, byDataCenter };
+    writeFileSync(INDEX_PATH, JSON.stringify(snapshot));
   } catch (error) {
     console.error(`[Index] Failed to save index:`, error.message);
   }
@@ -264,8 +286,9 @@ function startSweeping(intervalMs) {
  * @returns {void}
  */
 function requestDataCenter(dataCenter) {
-  if (!byDataCenter[dataCenter] && isKnownDataCenter(dataCenter)) {
-    priority.add(dataCenter);
+  const canonical = resolveDataCenter(dataCenter);
+  if (canonical && !byDataCenter[canonical]) {
+    priority.add(canonical);
   }
 }
 

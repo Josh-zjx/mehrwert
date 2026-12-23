@@ -13,6 +13,10 @@ import { useTheme } from '../composables/useTheme.js';
 import { useI18n } from '../composables/useI18n.js';
 
 const CLASSIFICATIONS = ['hot', 'mild', 'cold'];
+const CHINA_REGION = '中国';
+const CHINA_PRIMARY_DC = '陆行鸟';
+// Legacy China DCs merged into 陆行鸟; honored for old bookmarks
+const LEGACY_CHINA_DCS = new Set(['莫古力', '猫小胖', '豆豆柴']);
 
 // Item names/metadata are bundled with the frontend - the backend only tells us
 // how active each item is, and the market data comes straight from Universalis.
@@ -52,7 +56,7 @@ const errorMessage = computed(() => {
 
 // Regions in the order Universalis lists them, each with its data centers.
 // Data centers with no recorded sales at all (beta ones) are hidden - they would
-// render as an entirely empty page.
+// render as an entirely empty page. China worlds were merged into a single DC.
 const regions = computed(() => {
   if (!catalog.value) return [];
 
@@ -63,12 +67,23 @@ const regions = computed(() => {
     byRegion.get(dc.region).push(dc);
   }
 
-  return [...byRegion].map(([name, dataCenters]) => ({ name, dataCenters }));
+  return [...byRegion].map(([name, dataCenters]) => {
+    if (name === CHINA_REGION && dataCenters.length > 1) {
+      const primary = dataCenters.find(dc => dc.name === CHINA_PRIMARY_DC) || dataCenters[0];
+      return { name, dataCenters: [primary] };
+    }
+    return { name, dataCenters };
+  });
 });
 
 const dataCentersInRegion = computed(() => {
   return regions.value.find(r => r.name === region.value)?.dataCenters || [];
 });
+
+// China has a single merged data center covering all worlds, so hide the DC picker
+const showDataCenter = computed(() => region.value !== CHINA_REGION);
+
+const displayPlace = computed(() => (showDataCenter.value ? dataCenter.value : region.value));
 
 // Every item from the bundled list, ranked by sale velocity and grouped.
 //
@@ -169,7 +184,11 @@ const writeUrl = (replace = false) => {
 
   const params = new URLSearchParams(window.location.search);
   params.set('region', region.value);
-  params.set('dc', dataCenter.value);
+  if (showDataCenter.value) {
+    params.set('dc', dataCenter.value);
+  } else {
+    params.delete('dc');
+  }
 
   const url = `${window.location.pathname}?${params}`;
   if (replace) {
@@ -194,7 +213,10 @@ const resolveSelection = (wantedRegion, wantedDc) => {
   const match = all.find(dc => dc.name === wantedDc);
   if (match) return { region: match.region, dc: match.name };
 
-  const inRegion = regions.value.find(r => r.name === wantedRegion)?.dataCenters[0];
+  // Legacy China data centers now live in the single China DC
+  const targetRegion =
+    wantedRegion || (LEGACY_CHINA_DCS.has(wantedDc) ? CHINA_REGION : null);
+  const inRegion = regions.value.find(r => r.name === targetRegion)?.dataCenters[0];
   if (inRegion) return { region: inRegion.region, dc: inRegion.name };
 
   const fallback =
@@ -336,7 +358,7 @@ onUnmounted(() => {
 
 <template>
   <div class="market">
-    <FloatingHeader :region="region" :data-center="dataCenter" />
+    <FloatingHeader :region="region" :data-center="showDataCenter ? dataCenter : null" />
 
     <header class="page-head">
       <div class="title-block">
@@ -347,7 +369,7 @@ onUnmounted(() => {
         </p>
       </div>
 
-      <div class="controls">
+      <div class="controls" :class="{ 'single-dc': !showDataCenter }">
         <button
           type="button"
           class="theme"
@@ -364,13 +386,13 @@ onUnmounted(() => {
           </svg>
         </button>
         <template v-if="regions.length > 0">
-        <label class="field">
+        <label class="field field-region">
           <span class="field-label">{{ t('controls.region') }}</span>
           <select class="select" :value="region" @change="selectRegion($event.target.value)">
             <option v-for="r in regions" :key="r.name" :value="r.name">{{ r.name }}</option>
           </select>
         </label>
-        <label class="field">
+        <label v-if="showDataCenter" class="field field-dc">
           <span class="field-label">{{ t('controls.dataCenter') }}</span>
           <select class="select" :value="dataCenter" @change="selectDataCenter($event.target.value)">
             <option v-for="dc in dataCentersInRegion" :key="dc.name" :value="dc.name">
@@ -412,7 +434,7 @@ onUnmounted(() => {
     <p v-if="loading" class="notice">{{ t('notice.loadingIndex') }}</p>
 
     <p v-else-if="index && index.indexed === 0" class="notice">
-      {{ t('notice.notIndexed', { dataCenter }) }}
+      {{ t('notice.notIndexed', { dataCenter: displayPlace }) }}
     </p>
 
     <div v-else-if="index" class="sections">
@@ -646,6 +668,7 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .controls.single-dc .field-region,
   .field-lang {
     grid-column: 1 / -1;
   }

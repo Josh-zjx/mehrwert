@@ -23,7 +23,7 @@ const CATALOG = {
   dataCenters: [
     { name: 'Aether', region: 'North-America', worldCount: 8, indexed: 807, active: true },
     { name: 'Crystal', region: 'North-America', worldCount: 8, indexed: 807, active: true },
-    { name: '猫小胖', region: '中国', worldCount: 7, indexed: 807, active: true },
+    { name: '陆行鸟', region: '中国', worldCount: 28, indexed: 807, active: true },
     // Beta data centers return rows but no sales, and should not be offered
     { name: 'NA Cloud DC (Beta)', region: 'NA-Cloud-DC', worldCount: 2, indexed: 807, active: false },
   ],
@@ -197,14 +197,74 @@ describe('ItemMarketDisplay', () => {
   });
 
   it('honours a bookmarked region and data center from the URL', async () => {
+    setUrl('?region=North-America&dc=Crystal');
+
+    const { el, app } = await mount();
+
+    expect(fetchIndex).toHaveBeenCalledWith('Crystal');
+    // Market data is fetched for the bookmarked data center, not the default
+    expect(fetchMarketDataForIds.mock.calls[0][1].worldName).toBe('Crystal');
+    expect(el.querySelector('.field-dc select')?.value).toBe('Crystal');
+    app.unmount();
+  });
+
+  it('hides the data center dropdown for China region and resolves legacy China bookmarks', async () => {
+    const { nextTick } = await import('vue');
+    // Legacy bookmark pointing at a pre-merge China DC
     setUrl('?region=%E4%B8%AD%E5%9B%BD&dc=%E7%8C%AB%E5%B0%8F%E8%83%96');
 
     const { el, app } = await mount();
 
-    expect(fetchIndex).toHaveBeenCalledWith('猫小胖');
-    // Market data is fetched for the bookmarked data center, not the default
-    expect(fetchMarketDataForIds.mock.calls[0][1].worldName).toBe('猫小胖');
-    expect(el.innerHTML).toContain('猫小胖');
+    expect(fetchIndex).toHaveBeenCalledWith('陆行鸟');
+    expect(fetchMarketDataForIds.mock.calls[0][1].worldName).toBe('陆行鸟');
+    expect(el.querySelector('.field-region select')?.value).toBe('中国');
+    // DC selection dropdown must be hidden for China region
+    expect(el.querySelector('.field-dc')).toBeNull();
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get('region')).toBe('中国');
+    expect(params.get('dc')).toBeNull();
+
+    // Switching to another region brings the DC dropdown back
+    const regionSelect = el.querySelector('.field-region select');
+    regionSelect.value = 'North-America';
+    regionSelect.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 15; i++) {
+      await nextTick();
+      await Promise.resolve();
+    }
+    expect(el.querySelector('.field-dc select')?.value).toBe('Aether');
+
+    // Switching back to China hides it again
+    regionSelect.value = '中国';
+    regionSelect.dispatchEvent(new Event('change'));
+    for (let i = 0; i < 15; i++) {
+      await nextTick();
+      await Promise.resolve();
+    }
+    expect(el.querySelector('.field-dc')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('dc')).toBeNull();
+    app.unmount();
+  });
+
+  it('resolves legacy China DC-only bookmarks and collapses duplicate China DCs', async () => {
+    fetchDataCenters.mockResolvedValue({
+      defaultDataCenter: 'Aether',
+      dataCenters: [
+        ...CATALOG.dataCenters,
+        { name: '莫古力', region: '中国', worldCount: 28, indexed: 807, active: true },
+        { name: '猫小胖', region: '中国', worldCount: 28, indexed: 807, active: true },
+        { name: '豆豆柴', region: '中国', worldCount: 28, indexed: 807, active: true },
+      ],
+    });
+    setUrl('?dc=%E8%8E%AB%E5%8F%A4%E5%8A%9B');
+
+    const { el, app } = await mount();
+
+    expect(fetchIndex).toHaveBeenCalledWith('陆行鸟');
+    expect(fetchMarketDataForIds.mock.calls[0][1].worldName).toBe('陆行鸟');
+    expect(el.querySelector('.field-dc')).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('region')).toBe('中国');
+    expect(new URLSearchParams(window.location.search).get('dc')).toBeNull();
     app.unmount();
   });
 

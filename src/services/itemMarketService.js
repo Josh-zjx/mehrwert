@@ -18,7 +18,7 @@ const DEFAULT_LISTINGS_LIMIT = 5; // Limit listings per item to reduce network l
 const DEFAULT_ENTRIES_LIMIT = 0;
 // Falls back only if the backend index does not name one. Must be a world or data
 // center - regions span too many worlds and time out.
-const DEFAULT_WORLD_NAME = '猫小胖';
+const DEFAULT_WORLD_NAME = '陆行鸟';
 
 export const DEFAULT_LANGUAGE = 'cn';
 

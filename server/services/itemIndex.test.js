@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -11,16 +11,28 @@ vi.mock('./universalisClient.js', () => ({
   MAX_ITEMS_PER_CALL: 100,
 }));
 
+const LEGACY_DATA_CENTER_ALIASES = {
+  莫古力: '陆行鸟',
+  猫小胖: '陆行鸟',
+  豆豆柴: '陆行鸟',
+};
+
 const DCS = [
   { name: 'Aether', region: 'North-America', worldCount: 8 },
-  { name: '猫小胖', region: '中国', worldCount: 7 },
+  { name: '陆行鸟', region: '中国', worldCount: 28 },
 ];
 
 vi.mock('./dataCenters.js', () => ({
   getDataCenterNames: () => DCS.map(dc => dc.name),
   isKnownDataCenter: (name) => DCS.some(dc => dc.name === name),
+  resolveDataCenter: (name) => {
+    if (DCS.some(dc => dc.name === name)) return name;
+    const mapped = LEGACY_DATA_CENTER_ALIASES[name];
+    return mapped && DCS.some(dc => dc.name === mapped) ? mapped : null;
+  },
   getDataCenters: () => DCS,
   loadDataCenters: vi.fn(),
+  LEGACY_DATA_CENTER_ALIASES,
 }));
 
 // Keep retry backoff from making the suite slow
@@ -68,10 +80,10 @@ describe('sweep', () => {
     const { sweep, getIndex, ITEM_IDS } = await loadModule();
     fetchAggregated.mockImplementation(batch => respond(batch, id => id % 2000));
 
-    await sweep('猫小胖');
-    const index = getIndex('猫小胖');
+    await sweep('陆行鸟');
+    const index = getIndex('陆行鸟');
 
-    expect(index.dataCenter).toBe('猫小胖');
+    expect(index.dataCenter).toBe('陆行鸟');
     expect(index.indexed).toBe(ITEM_IDS.length);
     expect(index.total).toBe(ITEM_IDS.length);
     expect(index.sweeping).toBe(false);
@@ -85,12 +97,12 @@ describe('sweep', () => {
     const { sweep, ITEM_IDS } = await loadModule();
     fetchAggregated.mockImplementation(batch => respond(batch, () => 1));
 
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
     expect(fetchAggregated).toHaveBeenCalledTimes(Math.ceil(ITEM_IDS.length / 100));
     for (const call of fetchAggregated.mock.calls) {
       expect(call[0].length).toBeLessThanOrEqual(100);
-      expect(call[1]).toBe('猫小胖');
+      expect(call[1]).toBe('陆行鸟');
     }
   });
 
@@ -98,9 +110,9 @@ describe('sweep', () => {
     const { sweep, getIndex, ITEM_IDS } = await loadModule();
     fetchAggregated.mockImplementation(batch => respond(batch, () => 10, { hq: 4 }));
 
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(14);
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(14);
   });
 
   it('records zero when the data center has no recorded sales', async () => {
@@ -114,9 +126,9 @@ describe('sweep', () => {
       })),
     }));
 
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(0);
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(0);
   });
 
   it('retries a transient failure and keeps the recovered value', async () => {
@@ -133,9 +145,9 @@ describe('sweep', () => {
       return Promise.resolve(respond(batch, () => 1234));
     });
 
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(1234);
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(1234);
   });
 
   it('does not retry a client error', async () => {
@@ -144,7 +156,7 @@ describe('sweep', () => {
     error.status = 400;
     fetchAggregated.mockRejectedValue(error);
 
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
     // One attempt per batch, no retries
     expect(fetchAggregated).toHaveBeenCalledTimes(Math.ceil(ITEM_IDS.length / 100));
@@ -154,30 +166,72 @@ describe('sweep', () => {
     const { sweep, getIndex, ITEM_IDS } = await loadModule();
 
     fetchAggregated.mockImplementation(batch => respond(batch, () => 500));
-    await sweep('猫小胖');
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(500);
+    await sweep('陆行鸟');
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(500);
 
     const error = new Error('Universalis API error: 504 Gateway Timeout');
     error.status = 504;
     fetchAggregated.mockRejectedValue(error);
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(500);
-    expect(getIndex('猫小胖').indexed).toBe(ITEM_IDS.length);
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(500);
+    expect(getIndex('陆行鸟').indexed).toBe(ITEM_IDS.length);
   });
 
   it('persists the index and reloads it on the next start', async () => {
     const first = await loadModule();
     
     fetchAggregated.mockImplementation(batch => respond(batch, () => 42));
-    await first.sweep('猫小胖');
+    await first.sweep('陆行鸟');
 
     const second = await loadModule();
     second.loadIndex();
 
-    const index = second.getIndex('猫小胖');
+    const index = second.getIndex('陆行鸟');
     expect(index.indexed).toBe(first.ITEM_IDS.length);
     expect(index.velocities[first.ITEM_IDS[0]]).toBe(42);
+  });
+
+  it.each([true, false])('rebuilds unversioned mainland data (legacy keys present: %s)', async withLegacy => {
+    const mod = await loadModule();
+    const [first] = mod.ITEM_IDS;
+    const nextBatch = mod.ITEM_IDS[100];
+    const saved = {
+      updatedAt: { 陆行鸟: 1000, 陸行鳥: 900, Aether: 800 },
+      byDataCenter: {
+        陆行鸟: { [first]: 100 },
+        陸行鳥: { [first]: 300 },
+        Aether: { [first]: 400 },
+      },
+    };
+    if (withLegacy) {
+      for (const name of Object.keys(LEGACY_DATA_CENTER_ALIASES)) {
+        saved.updatedAt[name] = 2000;
+        saved.byDataCenter[name] = { [first]: 250 };
+      }
+    }
+    writeFileSync(join(dataDir, 'index.json'), JSON.stringify(saved));
+    mod.loadIndex();
+
+    for (const name of ['陆行鸟', ...Object.keys(LEGACY_DATA_CENTER_ALIASES)]) {
+      expect(mod.getIndex(name)).toMatchObject({ indexed: 0, updatedAt: null });
+    }
+    expect(mod.getIndex('陸行鳥')).toMatchObject({ updatedAt: 900, velocities: { [first]: 300 } });
+    expect(mod.getIndex('Aether')).toMatchObject({ updatedAt: 800, velocities: { [first]: 400 } });
+
+    // A failed batch must leave a gap, even after the partial index is saved.
+    fetchAggregated.mockImplementation(batch => {
+      if (batch.includes(first)) throw Object.assign(new Error('timeout'), { status: 504 });
+      return respond(batch, () => 99);
+    });
+    await mod.sweep('陆行鸟');
+    const restarted = await loadModule();
+    restarted.loadIndex();
+    for (const index of [mod, restarted]) {
+      const { velocities } = index.getIndex('陆行鸟');
+      expect(velocities[first]).toBeUndefined();
+      expect(velocities[nextBatch]).toBe(99);
+    }
   });
 });
 
@@ -197,10 +251,10 @@ describe('multiple data centers', () => {
     );
 
     await sweep('Aether');
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
     expect(getIndex('Aether').velocities[ITEM_IDS[0]]).toBe(100);
-    expect(getIndex('猫小胖').velocities[ITEM_IDS[0]]).toBe(900);
+    expect(getIndex('陆行鸟').velocities[ITEM_IDS[0]]).toBe(900);
   });
 
   it('reports an unswept data center as empty rather than failing', async () => {
@@ -223,12 +277,12 @@ describe('multiple data centers', () => {
     );
 
     await sweep('Aether');
-    await sweep('猫小胖');
+    await sweep('陆行鸟');
 
     const coverage = getCoverage();
     expect(coverage['Aether'].active).toBe(false);
-    expect(coverage['猫小胖'].active).toBe(true);
-    expect(coverage['猫小胖'].indexed).toBeGreaterThan(0);
+    expect(coverage['陆行鸟'].active).toBe(true);
+    expect(coverage['陆行鸟'].indexed).toBeGreaterThan(0);
   });
 
   it('persists and reloads every data center', async () => {
@@ -237,12 +291,12 @@ describe('multiple data centers', () => {
       respond(batch, () => (dc === 'Aether' ? 7 : 8))
     );
     await first.sweep('Aether');
-    await first.sweep('猫小胖');
+    await first.sweep('陆行鸟');
 
     const second = await loadModule();
     second.loadIndex();
 
     expect(second.getIndex('Aether').velocities[first.ITEM_IDS[0]]).toBe(7);
-    expect(second.getIndex('猫小胖').velocities[first.ITEM_IDS[0]]).toBe(8);
+    expect(second.getIndex('陆行鸟').velocities[first.ITEM_IDS[0]]).toBe(8);
   });
 });
