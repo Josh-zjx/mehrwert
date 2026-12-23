@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   fetchMarketData,
@@ -279,11 +280,11 @@ describe('getTotalListingsValue', () => {
 
 describe('fetchMarketData', () => {
   beforeEach(() => {
-    global.fetch = vi.fn();
+    vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('should fetch data for single item without world name', async () => {
@@ -401,11 +402,11 @@ describe('fetchMarketData', () => {
 
 describe('getItemMarketData', () => {
   beforeEach(() => {
-    global.fetch = vi.fn();
+    vi.stubGlobal('fetch', vi.fn());
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('should fetch and parse single item data', async () => {
@@ -579,15 +580,12 @@ describe('getItemMarketData', () => {
 });
 
 describe('Integration tests with real API (optional)', () => {
-  // These tests make real API calls and should be skipped in CI or run conditionally
-  it.skip('should fetch real data for a known item', async () => {
-    const result = await getItemMarketData([32833]);
-    
-    expect(result).toBeDefined();
-    if (result.hasData) {
-      expect(result.itemID).toBe(32833);
-      expect(result.prices).toBeDefined();
-      expect(typeof result.prices.currentAverage).toBe('number');
-    }
-  }, 10000); // 10 second timeout for real API call
+  it.runIf(process.env.LIVE_UNIVERSALIS === '1')('fetches a known item in the merged mainland DC', async () => {
+    const result = await getItemMarketData([32833], '陆行鸟', 5, 0);
+
+    expect(result.hasData).toBe(true);
+    expect(result.dcName).toBe('陆行鸟');
+    expect(result.itemID).toBe(32833);
+    expect(typeof result.prices.currentAverage).toBe('number');
+  }, 10000);
 });

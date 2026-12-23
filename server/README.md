@@ -173,6 +173,12 @@ client with no bookmark lands. Following the China DC merge, all China worlds li
 in the single `陆行鸟` data center (legacy names `莫古力`, `猫小胖`, and `豆豆柴`
 are aliased to `陆行鸟` without triggering separate sweeps).
 
+On the first restart after upgrading, the server rebuilds the mainland index.
+Unversioned data for `陆行鸟` may cover only the old data center. The server
+discards those entries and the retired names while retaining other markets,
+including `繁中服 / 陸行鳥`. Failed batches stay empty until a later sweep
+succeeds. Subsequent restarts reuse the versioned mainland index.
+
 ## Architecture
 
 - `server/index.js` - Express setup, the two endpoints, starts the sweep

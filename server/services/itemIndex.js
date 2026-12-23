@@ -30,6 +30,10 @@ const __dirname = dirname(__filename);
 const DATA_DIR = process.env.DATA_DIR || join(__dirname, '../../data');
 const INDEX_PATH = join(DATA_DIR, 'index.json');
 
+// Version only the mainland scope. Older files may contain a smaller DC
+// under the very same name, even when no legacy keys remain.
+const MAINLAND_INDEX_VERSION = 1;
+
 // Classification policy. The client receives these in the index payload and
 // derives both the grouping and the card labels from them, so this is the single
 // source of truth.
@@ -143,19 +147,15 @@ function loadIndex() {
     byDataCenter = saved.byDataCenter || {};
     updatedAt = saved.updatedAt || {};
 
-    // Collapse entries left over from legacy merged China data centers into their
-    // canonical DC so stale redundant keys are not kept around.
-    for (const [legacy, canonical] of Object.entries(LEGACY_DATA_CENTER_ALIASES)) {
-      if (byDataCenter[legacy]) {
-        const legacyTime = updatedAt[legacy] || 0;
-        const canonicalTime = updatedAt[canonical] || 0;
-        if (!byDataCenter[canonical] || legacyTime > canonicalTime) {
-          byDataCenter[canonical] = byDataCenter[legacy];
-          if (legacyTime) updatedAt[canonical] = legacyTime;
-        }
-        delete byDataCenter[legacy];
-      }
+    // A pre-merge DC's velocity cannot stand in for the merged market.
+    // Start empty so failed batches cannot carry over old rankings.
+    for (const legacy of Object.keys(LEGACY_DATA_CENTER_ALIASES)) {
+      delete byDataCenter[legacy];
       delete updatedAt[legacy];
+    }
+    if (saved.mainlandIndexVersion !== MAINLAND_INDEX_VERSION) {
+      delete byDataCenter['陆行鸟'];
+      delete updatedAt['陆行鸟'];
     }
 
     const dcs = Object.keys(byDataCenter).length;
@@ -176,7 +176,8 @@ function saveIndex() {
     if (!existsSync(DATA_DIR)) {
       mkdirSync(DATA_DIR, { recursive: true });
     }
-    writeFileSync(INDEX_PATH, JSON.stringify({ updatedAt, byDataCenter }));
+    const snapshot = { mainlandIndexVersion: MAINLAND_INDEX_VERSION, updatedAt, byDataCenter };
+    writeFileSync(INDEX_PATH, JSON.stringify(snapshot));
   } catch (error) {
     console.error(`[Index] Failed to save index:`, error.message);
   }

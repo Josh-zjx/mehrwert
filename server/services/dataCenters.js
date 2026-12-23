@@ -50,7 +50,7 @@ let dataCenters = FALLBACK.map(dc => ({ ...dc, worldCount: 0 }));
 async function loadDataCenters() {
   try {
     const raw = await fetchDataCenters();
-    const seenWorldSets = new Set();
+    const indexByWorldSet = new Map();
     const parsed = [];
 
     for (const dc of raw) {
@@ -60,8 +60,16 @@ async function loadDataCenters() {
       const worlds = Array.isArray(dc.worlds) ? dc.worlds : [];
       if (worlds.length > 0) {
         const key = `${dc.region}:${[...worlds].sort((a, b) => a - b).join(',')}`;
-        if (seenWorldSets.has(key)) continue;
-        seenWorldSets.add(key);
+        const existing = indexByWorldSet.get(key);
+        if (existing !== undefined) {
+          // Alias resolution depends on the canonical name, regardless of
+          // whether a mirror appears earlier in the upstream catalog.
+          if (dc.region === '中国' && dc.name === '陆行鸟') {
+            parsed[existing].name = dc.name;
+          }
+          continue;
+        }
+        indexByWorldSet.set(key, parsed.length);
       }
 
       parsed.push({

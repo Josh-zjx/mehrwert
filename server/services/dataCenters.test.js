@@ -48,6 +48,21 @@ describe('dataCenters', () => {
     expect(getDataCenters().find(dc => dc.name === '陆行鸟')?.worldCount).toBe(chinaWorlds.length);
   });
 
+  it('keeps the canonical mainland name even when a mirror is listed first', async () => {
+    const { loadDataCenters, getDataCenterNames, resolveDataCenter } = await loadModule();
+    fetchDataCenters.mockResolvedValue([
+      { name: 'China-Mirror', region: '中国', worlds: [1043, 1042] },
+      { name: '陸行鳥', region: '繁中服', worlds: [4028, 4029] },
+      { name: '陆行鸟', region: '中国', worlds: [1042, 1043] },
+    ]);
+
+    await loadDataCenters();
+    expect(getDataCenterNames()).toEqual(['陆行鸟', '陸行鳥']);
+    expect(resolveDataCenter('陆行鸟')).toBe('陆行鸟');
+    expect(resolveDataCenter('猫小胖')).toBe('陆行鸟');
+    expect(resolveDataCenter('陸行鳥')).toBe('陸行鳥');
+  });
+
   it('resolves legacy China DC names to 陆行鸟 without marking them as separate sweep targets', async () => {
     const { resolveDataCenter, isKnownDataCenter } = await loadModule();
 

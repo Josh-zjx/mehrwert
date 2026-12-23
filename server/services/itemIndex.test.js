@@ -192,26 +192,46 @@ describe('sweep', () => {
     expect(index.velocities[first.ITEM_IDS[0]]).toBe(42);
   });
 
-  it('collapses legacy China DC entries into 陆行鸟 when loading a persisted index', async () => {
-    writeFileSync(
-      join(dataDir, 'index.json'),
-      JSON.stringify({
-        updatedAt: { 陆行鸟: 1000, 猫小胖: 2000, 莫古力: 1500 },
-        byDataCenter: {
-          陆行鸟: { 43983: 100 },
-          猫小胖: { 43983: 250 },
-          莫古力: { 43983: 180 },
-        },
-      })
-    );
-
+  it.each([true, false])('rebuilds unversioned mainland data (legacy keys present: %s)', async withLegacy => {
     const mod = await loadModule();
+    const [first] = mod.ITEM_IDS;
+    const nextBatch = mod.ITEM_IDS[100];
+    const saved = {
+      updatedAt: { 陆行鸟: 1000, 陸行鳥: 900, Aether: 800 },
+      byDataCenter: {
+        陆行鸟: { [first]: 100 },
+        陸行鳥: { [first]: 300 },
+        Aether: { [first]: 400 },
+      },
+    };
+    if (withLegacy) {
+      for (const name of Object.keys(LEGACY_DATA_CENTER_ALIASES)) {
+        saved.updatedAt[name] = 2000;
+        saved.byDataCenter[name] = { [first]: 250 };
+      }
+    }
+    writeFileSync(join(dataDir, 'index.json'), JSON.stringify(saved));
     mod.loadIndex();
 
-    expect(mod.getIndex('陆行鸟').velocities[43983]).toBe(250);
-    expect(mod.getIndex('陆行鸟').updatedAt).toBe(2000);
-    expect(mod.getIndex('猫小胖').indexed).toBe(0);
-    expect(mod.getIndex('莫古力').indexed).toBe(0);
+    for (const name of ['陆行鸟', ...Object.keys(LEGACY_DATA_CENTER_ALIASES)]) {
+      expect(mod.getIndex(name)).toMatchObject({ indexed: 0, updatedAt: null });
+    }
+    expect(mod.getIndex('陸行鳥')).toMatchObject({ updatedAt: 900, velocities: { [first]: 300 } });
+    expect(mod.getIndex('Aether')).toMatchObject({ updatedAt: 800, velocities: { [first]: 400 } });
+
+    // A failed batch must leave a gap, even after the partial index is saved.
+    fetchAggregated.mockImplementation(batch => {
+      if (batch.includes(first)) throw Object.assign(new Error('timeout'), { status: 504 });
+      return respond(batch, () => 99);
+    });
+    await mod.sweep('陆行鸟');
+    const restarted = await loadModule();
+    restarted.loadIndex();
+    for (const index of [mod, restarted]) {
+      const { velocities } = index.getIndex('陆行鸟');
+      expect(velocities[first]).toBeUndefined();
+      expect(velocities[nextBatch]).toBe(99);
+    }
   });
 });
 
